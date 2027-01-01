@@ -27,9 +27,9 @@ void test_paddle_movement() {
     pong::update(game, Direction::NONE, 0.25f);
     assert(game.left_y == start);
 
-    // At 150 pixels per second, a quarter second moves the paddle 37.5 pixels.
+    // At 200 pixels per second, a quarter second moves the paddle 50 pixels.
     pong::update(game, Direction::UP, 0.25f);
-    assert(game.left_y == start - 37.5f);
+    assert(game.left_y == start - 50.0f);
     pong::update(game, Direction::DOWN, 0.25f);
     assert(game.left_y == start);
 
@@ -44,6 +44,58 @@ Game game_with_ball_velocity(float vx, float vy) {
     game.ball_horizontal_velocity = vx;
     game.ball_vertical_velocity = vy;
     return game;
+}
+
+void test_computer_paddle() {
+    Game game = game_with_ball_velocity(80.0f, 0.0f);
+    const float center = game.right_y;
+    game.ball_y = pong::court_top;
+
+    // The computer can travel at most 37.5 pixels in a quarter second.
+    pong::update(game, Direction::NONE, 0.25f);
+    assert(game.right_y == center - 37.5f);
+    pong::update(game, Direction::NONE, 0.5f);
+    assert(game.right_y == pong::court_top);
+
+    // As the ball heads away, return to center at the same speed and stop there.
+    game.ball_horizontal_velocity = -80.0f;
+    pong::update(game, Direction::NONE, 0.25f);
+    assert(game.right_y == pong::court_top + 37.5f);
+    pong::update(game, Direction::NONE, 0.5f);
+    assert(game.right_y == center);
+
+    // Aim at the ball's center at the start of the step, without overshooting.
+    game.ball_horizontal_velocity = 80.0f;
+    game.ball_vertical_velocity = 40.0f;
+    game.ball_y = 124.0f;
+    pong::update(game, Direction::NONE, 0.25f);
+    assert(game.right_y + pong::paddle_height / 2.0f == 128.0f);
+
+    game.ball_y = pong::court_bottom - pong::ball_size;
+    game.ball_vertical_velocity = 0.0f;
+    pong::update(game, Direction::NONE, 1.0f);
+    assert(game.right_y + pong::paddle_height == pong::court_bottom);
+}
+
+void test_computer_slowdown() {
+    Game game = game_with_ball_velocity(80.0f, 0.0f);
+    game.ball_x = 272.0f;
+    game.ball_y = 78.0f;
+
+    // A return halfway through this frame still uses 150 px/s for the whole frame.
+    pong::update(game, Direction::NONE, 0.25f);
+    assert(game.computer_returns == 1);
+    assert(game.right_y == 64.5f);
+
+    // On the next frame the computer recovers toward center at 140 px/s.
+    pong::update(game, Direction::NONE, 0.25f);
+    assert(game.right_y == 64.5f + 35.0f);
+
+    // Even a very long rally leaves the computer able to move at 60 px/s.
+    game.computer_returns = 20;
+    game.right_y = pong::court_top;
+    pong::update(game, Direction::NONE, 0.25f);
+    assert(game.right_y == pong::court_top + 15.0f);
 }
 
 // Report all ball movement failures in one run.
@@ -63,10 +115,12 @@ void expect_ball_at(const char* name, const Game& game, float expected_x, float 
 
 void test_serve_controls() {
     Game game;
+    game.right_y = 60.0f;
     const Game start = game;
     pong::try_serve(game, Direction::NONE, false, 123);
     pong::update(game, Direction::NONE, 1.0f);
     expect_ball_at("waiting for input", game, start.ball_x, start.ball_y);
+    assert(game.right_y == start.right_y);
 
     // A and either paddle direction should give the same serve for the same seed.
     pong::try_serve(game, Direction::NONE, true, 456);
@@ -221,9 +275,10 @@ void test_paddle_collisions() {
         {"right center",           262, 116,   80,   0,    282,    -80, Direction::UP},
         {"save before exit",        40, 116, -200,   0,     30,    200},
         {"one pixel at top",        34,  95,  -80,   0,     30,     80},
-        {"one pixel at bottom",    278, 137,   80,   0,    282,    -80},
         {"touching top corner",     34,  94,  -80,   0,     14,    -80},
-        {"touching bottom corner", 278, 138,   80,   0,    298,     80},
+        // Start at the right face so the computer has no time to react.
+        {"one pixel at bottom",    282, 137,   80,   0,    282,    -80},
+        {"touching bottom corner", 282, 138,   80,   0,    302,     80},
         {"past left paddle",        29, 116,  -80,   0,      9,    -80},
         {"past right paddle",      283, 116,   80,   0,    303,     80},
         {"one pixel on left",       13, 116,  -80,   0,     -7,    -80},
@@ -233,9 +288,12 @@ void test_paddle_collisions() {
 
         // These shots cross halfway through the step. Only overlap at that instant counts.
         {"diagonal hit",            40,  90,  -80, 200,     30,     80},
-        {"diagonal miss",          272,  60,   80, 200,    292,     80},
+        {"diagonal miss",          272,  45,   80, 200,    292,     80},
         {"moving paddle reaches",   40,  80,  -80,   0,     30,     80, Direction::UP},
-        {"moving paddle too late",  40,  70,  -80,   0,     20,    -80, Direction::UP},
+        {"moving paddle too late",  40,  65,  -80,   0,     20,    -80, Direction::UP},
+        // At 0.125 s the computer's top is Y = 83.25. Only the first shot overlaps it.
+        {"computer reaches",       272,  80,   80,   0,    282,    -80},
+        {"computer too late",      272,  70,   80,   0,    292,     80},
     };
 
     for (const Case& test : cases) {
@@ -246,6 +304,8 @@ void test_paddle_collisions() {
         pong::update(game, test.input, 0.25f);
 
         assert(game.blue_points == 0 && game.red_points == 0);
+        const bool computer_hit = test.vx > 0 && test.expected_vx < 0;
+        assert(game.computer_returns == (computer_hit ? 1 : 0));
         expect_ball_at(test.name, game, test.expected_x, test.start_y + test.vy * 0.25f);
         if (game.ball_horizontal_velocity != test.expected_vx || game.ball_vertical_velocity != test.vy) {
             std::fprintf(stderr, "FAIL %s: expected velocity (%.1f, %.1f), got (%.1f, %.1f)\n",
@@ -290,12 +350,14 @@ void test_scoring_and_reset() {
         {305,  80, 2, 2},
     };
     for (const Miss& miss : misses) {
+        game.computer_returns = 3;
         game.ball_x = miss.start_x;
         game.ball_horizontal_velocity = miss.vx;
         game.ball_vertical_velocity = 40.0f;
         pong::update(game, Direction::NONE, 0.25f);
 
         assert(game.blue_points == miss.expected_blue && game.red_points == miss.expected_red);
+        assert(game.computer_returns == 0);
         expect_ball_at("reset after miss", game, start.ball_x, start.ball_y);
         assert(game.ball_horizontal_velocity == 0.0f && game.ball_vertical_velocity == 0.0f);
         assert(game.left_y == 60.0f && game.right_y == 140.0f);
@@ -315,6 +377,8 @@ void test_scoring_and_reset() {
 
 int main() {
     test_paddle_movement();
+    test_computer_paddle();
+    test_computer_slowdown();
     test_serve_controls();
     test_serve_velocities();
     test_horizontal_movement();

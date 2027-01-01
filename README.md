@@ -2,8 +2,8 @@
 
 A C++17 starter for Nintendo 64. Press **A** or move the teal paddle up or
 down to serve. The ball starts at center and travels toward either side at
-a random angle. Return the ball with the teal paddle. The orange paddle
-stays in the center and can also return the ball.
+a random angle. You control the teal paddle on the left. The computer
+controls the orange paddle on the right.
 
 ## Build and run
 
@@ -53,20 +53,42 @@ uses the headers under `N64_INST` directly.
    even when an emulator boots identically. Holding the button has no effect
    on a moving ball.
 3. [game.cpp](src/game.cpp) updates the positions stored in [game.hpp](src/game.hpp).
-   At 150 pixels per second, a tenth of a second moves the paddle 15 pixels.
+   At 200 pixels per second, a tenth of a second moves your paddle 20 pixels.
    Moving up subtracts from Y because the origin is at the top left.
    A wall reverses the ball's vertical velocity. A paddle reverses its
    horizontal velocity if the ball and paddle overlap vertically at the
    instant the ball reaches the paddle's front face. Once the ball is fully
-   off-screen, the opposite player scores. Only the ball resets.
+   off-screen, the opposite player scores. The ball returns to center and
+   the computer recovers its full speed. Both paddles keep their positions.
 4. Back in `main.cpp`, `draw()` sends rectangles to the N64 graphics processor.
    For each score, `draw_digit()` turns each `#` in a 3×5 digit into a 2×2
    pixel rectangle. The display shows the completed frame while the next one is drawn.
+
+## How the computer plays
+
+At the start of each frame, `plan_computer_move()` picks a target for the
+top of the orange paddle. When the ball comes toward it, the computer tries
+to line up the centers of the paddle and ball. When the ball goes away, the
+computer returns toward midcourt. It waits during a serve or after a miss.
+
+The computer starts at 150 pixels per second. Each successful return costs it
+10 pixels per second for the rest of the rally, down to a minimum of 60.
+This gives you a chance to score by keeping the ball in play.
+
+The collision check and the renderer need positions at different times.
+In the `computer reaches` test, the ball starts at X = 272 and travels right
+at 80 pixels per second. It reaches the paddle at X = 282 after 0.125 seconds.
+The paddle starts at Y = 102 and can move up 18.75 pixels by then. Its top
+is at Y = 83.25, so a ball spanning Y = 80 to 88 hits. The `computer too late`
+test uses a ball spanning Y = 70 to 78, which slips past. Both tests run
+for 0.25 seconds. Using the paddle's final position would count both as hits.
 
 ## First experiments
 
 - Change `paddle_speed` in [game.cpp](src/game.cpp). Predict how far the paddle
   will move in half a second, then check your prediction in [game_test.cpp](tests/game_test.cpp).
+- Set `slowdown_per_return` to zero and compare longer rallies. Try changing
+  `computer_start_speed` to make the opening shot easier or harder to return.
 - Step through `test_wall_bounces()` in [game_test.cpp](tests/game_test.cpp).
   Watch what happens when the ball moves six pixels past the top wall.
   Where would it end up if you reflected those six pixels back into the court?
