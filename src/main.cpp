@@ -7,6 +7,8 @@
 
 namespace {
 
+constexpr int wall_thickness = 2;
+
 /// Combines the controller's D-pad and analog stick input.
 ///
 /// @return The left paddle direction. Stick values from -20 through 20
@@ -29,7 +31,52 @@ void box(int x, int y, int width, int height) {
     rdpq_fill_rectangle(x, y, x + width, y + height);
 }
 
-/// Clears the attached framebuffer and draws the court, paddles, and ball.
+constexpr int digit_scale = 2;
+constexpr int digit_width = 3;
+constexpr int digit_height = 5;
+constexpr int digit_stride = digit_width + 1; // One empty column between digits.
+
+/// Draws one decimal digit using the same filled rectangles as the court.
+void draw_digit(int digit, int x, int y) {
+    static constexpr char font[digit_height][10 * digit_stride] = {
+        // 0   1   2   3   4   5   6   7   8   9
+        "### .#. ### ### #.# ### ### ### ### ###",
+        "#.# ##. ..# ..# #.# #.. #.. ..# #.# #.#",
+        "#.# .#. ### ### ### ### ### .#. ### ###",
+        "#.# .#. #.. ..# ..# ..# #.# .#. #.# ..#",
+        "### ### ### ### ..# ### ### .#. ### ###",
+    };
+
+    const int first_col = digit * digit_stride;
+    for (int row = 0; row < digit_height; ++row) {
+        for (int col = 0; col < digit_width; ++col) {
+            if (font[row][first_col + col] == '#') {
+                box(x + col * digit_scale, y + row * digit_scale, digit_scale, digit_scale);
+            }
+        }
+    }
+}
+
+/// Centers a non-negative score above one half of the court in the current fill color.
+void draw_score(int points, int center_x) {
+    constexpr int y = (pong::court_top - wall_thickness - digit_height * digit_scale) / 2;
+    constexpr int advance = digit_stride * digit_scale;
+
+    // Start with the units digit. Each extra digit shifts it half a stride right.
+    int x = center_x - digit_width * digit_scale / 2;
+    for (int remaining = points; remaining >= 10; remaining /= 10) {
+        x += advance / 2;
+    }
+
+    // Draw right to left, including one digit when the score is zero.
+    do {
+        draw_digit(points % 10, x, y);
+        x -= advance;
+        points /= 10;
+    } while (points > 0);
+}
+
+/// Clears the attached framebuffer and draws the court, scores, paddles, and ball.
 ///
 /// @param game Current positions, truncated to whole pixels when drawn.
 /// @pre The caller has attached a framebuffer with rdpq_attach().
@@ -41,19 +88,20 @@ void draw(const pong::Game& game) {
     rdpq_set_mode_fill(RGBA32(48, 72, 104, 255));
 
     // Draw the court
-    box(16, court_top - 2, screen_width - 32, 2);
-    box(16, court_bottom, screen_width - 32, 2);
+    box(16, court_top - wall_thickness, screen_width - 32, wall_thickness);
+    box(16, court_bottom, screen_width - 32, wall_thickness);
     for (int y = court_top + 4; y < court_bottom; y += 16) {
         box(screen_width / 2 - 1, y, 2, 8);
     }
 
-    // Draw the left paddle
+    // Draw each paddle and its score in the same color.
     rdpq_set_fill_color(RGBA32(64, 240, 208, 255));
     box(paddle_inset, game.left_y, paddle_width, paddle_height);
+    draw_score(game.blue_points, screen_width / 4);
 
-    // Draw the right paddle
     rdpq_set_fill_color(RGBA32(255, 120, 72, 255));
     box(screen_width - paddle_inset - paddle_width, game.right_y, paddle_width, paddle_height);
+    draw_score(game.red_points, 3 * screen_width / 4);
 
     // Draw the ball
     rdpq_set_fill_color(RGBA32(255, 248, 208, 255));

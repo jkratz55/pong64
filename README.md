@@ -15,8 +15,9 @@ make
 
 Open `pong64.z64` in [ares](https://ares-emu.net/) and map controller 1's D-pad
 and A button. The analog stick also moves the paddle. After a miss, the other
-player scores and the ball returns to center. Press A or move the paddle to
-serve again. Holding either control starts the next serve immediately.
+player scores and the ball returns to center. Each score appears above its
+half of the court in the paddle's color. Press A or move the paddle to serve
+again. Holding either control starts the next serve immediately.
 After changing the code, run `make` again and reload the ROM.
 
 The first build downloads the [Reality Development Kit](https://github.com/n64brew/realitydevkit)
@@ -59,7 +60,8 @@ uses the headers under `N64_INST` directly.
    instant the ball reaches the paddle's front face. Once the ball is fully
    off-screen, the opposite player scores. Only the ball resets.
 4. Back in `main.cpp`, `draw()` sends rectangles to the N64 graphics processor.
-   The display shows the completed frame while the next one is drawn.
+   For each score, `draw_digit()` turns each `#` in a 3×5 digit into a 2×2
+   pixel rectangle. The display shows the completed frame while the next one is drawn.
 
 ## First experiments
 
@@ -71,6 +73,5 @@ uses the headers under `N64_INST` directly.
 - In `test_paddle_collisions()`, compare the two moving paddle cases. Set a
   breakpoint in `move_ball_horizontally()` and inspect `ball_y` and `paddle_y`
   at contact. Why does the same paddle movement return only one of the shots?
-- Set a breakpoint in `reset_ball()` and watch `game.blue_points` (left) and
-  `game.red_points` (right). The scores are tracked in memory and aren't
-  displayed on screen yet.
+- Try a starting score of 12 for `blue_points` (left) and 7 for `red_points`
+  (right). How does `draw_score()` keep both numbers centered?
