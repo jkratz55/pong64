@@ -7,13 +7,11 @@
 
 namespace {
 
-/// Polls controller 1 and combines its D-pad and analog stick input.
+/// Combines the controller's D-pad and analog stick input.
 ///
 /// @return The left paddle direction. Stick values from -20 through 20
 ///         are neutral, and opposing inputs cancel each other.
-pong::Direction read_input() {
-    joypad_poll();
-    const auto pad = joypad_get_inputs(JOYPAD_PORT_1);
+pong::Direction read_direction(const joypad_inputs_t& pad) {
     constexpr int dead_zone = 20;
     const bool up = pad.btn.d_up || pad.stick_y > dead_zone;
     const bool down = pad.btn.d_down || pad.stick_y < -dead_zone;
@@ -80,8 +78,13 @@ int main() {
         const float seconds = static_cast<float>(now - previous) / TICKS_PER_SECOND;
         previous = now;
 
-        // Update game state
-        pong::update(game, read_input(), seconds);
+        joypad_poll();
+        const auto pad = joypad_get_inputs(JOYPAD_PORT_1);
+        const auto direction = read_direction(pad);
+
+        // Player timing varies the seed even when emulator boot timing is identical.
+        pong::try_serve(game, direction, pad.btn.a, static_cast<std::uint32_t>(now));
+        pong::update(game, direction, seconds);
 
         // Render the state to screen
         rdpq_attach(frame, nullptr);

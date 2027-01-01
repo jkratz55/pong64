@@ -1,8 +1,9 @@
 # Pong64
 
-A C++17 starter for Nintendo 64. Move the teal paddle with controller 1's
-D-pad or stick. The ball bounces off the top and bottom walls, then leaves
-the screen on the right. Paddle collisions and scoring are still to come.
+A C++17 starter for Nintendo 64. Press **A** or move the teal paddle up or
+down to serve. The ball starts at center and travels toward either side at
+a random angle. It bounces off the top and bottom walls and eventually
+leaves the screen. Paddle collisions and scoring are still to come.
 
 ## Build and run
 
@@ -13,7 +14,8 @@ make
 ```
 
 Open `pong64.z64` in [ares](https://ares-emu.net/) and map controller 1's D-pad
-to your arrow keys. After changing the code, run `make` again and reload the ROM.
+and A button. The analog stick also moves the paddle. Reset the game to try
+another serve. After changing the code, run `make` again and reload the ROM.
 
 The first build downloads the [Reality Development Kit](https://github.com/n64brew/realitydevkit)
 and caches it in a local Docker image named `pong64-sdk`. The Dockerfile pins
@@ -43,12 +45,16 @@ uses the headers under `N64_INST` directly.
 
 1. [main.cpp](src/main.cpp) waits for a screen buffer, measures elapsed time,
    and reads the controller.
-2. [game.cpp](src/game.cpp) updates the positions stored in [game.hpp](src/game.hpp).
+2. On the first paddle movement or A press, `try_serve()` uses the current
+   timer value as a random seed. This lets player timing vary the opening
+   even when an emulator boots identically. Holding the button has no effect
+   on a moving ball.
+3. [game.cpp](src/game.cpp) updates the positions stored in [game.hpp](src/game.hpp).
    At 150 pixels per second, a tenth of a second moves the paddle 15 pixels.
    Moving up subtracts from Y because the origin is at the top left.
    The ball's top edge stays between Y = 16 and Y = 216. On contact with
-   either wall, the ball reverses its vertical velocity and keeps moving right.
-3. Back in `main.cpp`, `draw()` sends rectangles to the N64 graphics processor.
+   either wall, the ball reverses its vertical velocity and keeps its horizontal velocity.
+4. Back in `main.cpp`, `draw()` sends rectangles to the N64 graphics processor.
    The display shows the completed frame while the next one is drawn.
 
 ## First experiments

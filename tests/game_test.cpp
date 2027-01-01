@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <initializer_list>
 
 namespace {
 
@@ -58,6 +59,56 @@ void expect_ball_at(const char* name, const Game& game, float expected_x, float 
     std::fprintf(stderr, "FAIL %s: expected (%.4f, %.4f), got (%.4f, %.4f)\n",
                  name, expected_x, expected_y, game.ball_x, game.ball_y);
     ++failures;
+}
+
+void test_serve_controls() {
+    Game game;
+    const Game start = game;
+    pong::try_serve(game, Direction::NONE, false, 123);
+    pong::update(game, Direction::NONE, 1.0f);
+    expect_ball_at("waiting for input", game, start.ball_x, start.ball_y);
+
+    // A and either paddle direction should give the same serve for the same seed.
+    pong::try_serve(game, Direction::NONE, true, 456);
+    assert(game.ball_horizontal_velocity != 0.0f);
+    assert(game.ball_vertical_velocity != 0.0f);
+    const Game launched = game;
+    for (Direction input : {Direction::UP, Direction::DOWN}) {
+        Game paddle_serve;
+        pong::try_serve(paddle_serve, input, false, 456);
+        assert(paddle_serve.ball_horizontal_velocity == launched.ball_horizontal_velocity);
+        assert(paddle_serve.ball_vertical_velocity == launched.ball_vertical_velocity);
+    }
+
+    // Holding the controls across frames must not change the current serve.
+    pong::update(game, Direction::NONE, 0.25f);
+    pong::try_serve(game, Direction::DOWN, true, 789);
+    assert(game.ball_horizontal_velocity == launched.ball_horizontal_velocity);
+    assert(game.ball_vertical_velocity == launched.ball_vertical_velocity);
+}
+
+void test_serve_velocities() {
+    constexpr float expected_speed_squared = 80.0f * 80.0f + 200.0f * 200.0f;
+    bool directions[2][2] = {};
+    bool saw_shallow_angle = false;
+    bool saw_steep_angle = false;
+
+    // Fixed seeds keep this test repeatable without requiring a specific random sequence.
+    for (std::uint32_t seed = 1000; seed <= 100000; seed += 1000) {
+        Game game;
+        pong::try_serve(game, Direction::NONE, true, seed);
+        const float vx = game.ball_horizontal_velocity;
+        const float vy = game.ball_vertical_velocity;
+
+        assert(std::fabs(vx) >= 80.0f && std::fabs(vx) <= 200.0f);
+        assert(std::fabs(vy) >= 80.0f && std::fabs(vy) <= 200.0f);
+        assert(std::fabs(vx * vx + vy * vy - expected_speed_squared) < 0.01f);
+        directions[vx > 0][vy > 0] = true;
+        if (std::fabs(vx) > std::fabs(vy)) saw_shallow_angle = true;
+        if (std::fabs(vx) < std::fabs(vy)) saw_steep_angle = true;
+    }
+    assert(directions[0][0] && directions[0][1] && directions[1][0] && directions[1][1]);
+    assert(saw_shallow_angle && saw_steep_angle);
 }
 
 void test_horizontal_movement() {
@@ -154,6 +205,8 @@ void test_wall_bounces() {
 
 int main() {
     test_paddle_movement();
+    test_serve_controls();
+    test_serve_velocities();
     test_horizontal_movement();
 
     // The ball should follow the same path for every paddle input.

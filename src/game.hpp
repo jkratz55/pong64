@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include <cstdint>
+
 /// Game coordinates are in pixels from the top-left corner of the screen.
 /// X increases to the right and Y increases downward.
 namespace pong {
@@ -44,9 +46,14 @@ struct Game {
     float right_y = (screen_height - paddle_height) / 2.0f; ///< Top of the right paddle.
     float ball_x = (screen_width - ball_size) / 2.0f;       ///< Left edge of the ball.
     float ball_y = (screen_height - ball_size) / 2.0f;      ///< Top edge of the ball.
-    float ball_horizontal_velocity = 80.0f;                 ///< Pixels per second, positive to the right.
-    float ball_vertical_velocity = -200.0f;                 ///< Pixels per second, positive downward.
+    float ball_horizontal_velocity = 0.0f;                  ///< Pixels per second, positive to the right.
+    float ball_vertical_velocity = 0.0f;                    ///< Pixels per second, positive downward.
 };
+
+/// Launches a stationary ball on the first paddle movement or serve button press.
+/// The seed selects a direction while the total speed stays constant.
+/// Subsequent input has no effect on a ball already in motion.
+void try_serve(Game& game, Direction direction, bool serve_pressed, std::uint32_t seed);
 
 /// Moves the left paddle and ball for one time step.
 /// The ball stops at the top or bottom wall and reverses its vertical velocity.
