@@ -14,9 +14,10 @@ make
 ```
 
 Open `pong64.z64` in [ares](https://ares-emu.net/) and map controller 1's D-pad
-and A button. The analog stick also moves the paddle. After a miss, the ball
-leaves the screen. Reset the game to serve again. After changing the code,
-run `make` again and reload the ROM.
+and A button. The analog stick also moves the paddle. After a miss, the other
+player scores and the ball returns to center. Press A or move the paddle to
+serve again. Holding either control starts the next serve immediately.
+After changing the code, run `make` again and reload the ROM.
 
 The first build downloads the [Reality Development Kit](https://github.com/n64brew/realitydevkit)
 and caches it in a local Docker image named `pong64-sdk`. The Dockerfile pins
@@ -55,7 +56,8 @@ uses the headers under `N64_INST` directly.
    Moving up subtracts from Y because the origin is at the top left.
    A wall reverses the ball's vertical velocity. A paddle reverses its
    horizontal velocity if the ball and paddle overlap vertically at the
-   instant the ball reaches the paddle's front face.
+   instant the ball reaches the paddle's front face. Once the ball is fully
+   off-screen, the opposite player scores. Only the ball resets.
 4. Back in `main.cpp`, `draw()` sends rectangles to the N64 graphics processor.
    The display shows the completed frame while the next one is drawn.
 
@@ -69,3 +71,6 @@ uses the headers under `N64_INST` directly.
 - In `test_paddle_collisions()`, compare the two moving paddle cases. Set a
   breakpoint in `move_ball_horizontally()` and inspect `ball_y` and `paddle_y`
   at contact. Why does the same paddle movement return only one of the shots?
+- Set a breakpoint in `reset_ball()` and watch `game.blue_points` (left) and
+  `game.red_points` (right). The scores are tracked in memory and aren't
+  displayed on screen yet.

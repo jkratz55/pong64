@@ -219,12 +219,15 @@ void test_paddle_collisions() {
         //                           X    Y    VX   VY   end X   end VX
         {"left center",             50, 116,  -80,   0,     30,     80},
         {"right center",           262, 116,   80,   0,    282,    -80, Direction::UP},
+        {"save before exit",        40, 116, -200,   0,     30,    200},
         {"one pixel at top",        34,  95,  -80,   0,     30,     80},
         {"one pixel at bottom",    278, 137,   80,   0,    282,    -80},
         {"touching top corner",     34,  94,  -80,   0,     14,    -80},
         {"touching bottom corner", 278, 138,   80,   0,    298,     80},
         {"past left paddle",        29, 116,  -80,   0,      9,    -80},
         {"past right paddle",      283, 116,   80,   0,    303,     80},
+        {"one pixel on left",       13, 116,  -80,   0,     -7,    -80},
+        {"one pixel on right",     299, 116,   80,   0,    319,     80},
         {"leaving left paddle",     30, 116,   80,   0,     50,     80},
         {"leaving right paddle",   282, 116,  -80,   0,    262,    -80},
 
@@ -242,6 +245,7 @@ void test_paddle_collisions() {
 
         pong::update(game, test.input, 0.25f);
 
+        assert(game.blue_points == 0 && game.red_points == 0);
         expect_ball_at(test.name, game, test.expected_x, test.start_y + test.vy * 0.25f);
         if (game.ball_horizontal_velocity != test.expected_vx || game.ball_vertical_velocity != test.vy) {
             std::fprintf(stderr, "FAIL %s: expected velocity (%.1f, %.1f), got (%.1f, %.1f)\n",
@@ -268,6 +272,45 @@ void test_simultaneous_wall_and_paddle_hit() {
     expect_ball_at("leaving both surfaces", game, 50.0f, pong::court_top + 10.0f);
 }
 
+void test_scoring_and_reset() {
+    const Game start;
+    Game game;
+    game.left_y = 60.0f;
+    game.right_y = 140.0f;
+
+    struct Miss {
+        float start_x, vx;
+        int expected_blue, expected_red;
+    };
+    // Each shot travels 20 pixels. The first two finish exactly off-screen.
+    constexpr Miss misses[] = {
+        { 12, -80, 0, 1},
+        {300,  80, 1, 1},
+        {  9, -80, 1, 2},
+        {305,  80, 2, 2},
+    };
+    for (const Miss& miss : misses) {
+        game.ball_x = miss.start_x;
+        game.ball_horizontal_velocity = miss.vx;
+        game.ball_vertical_velocity = 40.0f;
+        pong::update(game, Direction::NONE, 0.25f);
+
+        assert(game.blue_points == miss.expected_blue && game.red_points == miss.expected_red);
+        expect_ball_at("reset after miss", game, start.ball_x, start.ball_y);
+        assert(game.ball_horizontal_velocity == 0.0f && game.ball_vertical_velocity == 0.0f);
+        assert(game.left_y == 60.0f && game.right_y == 140.0f);
+    }
+
+    // Waiting for the next serve must not award the same point again.
+    for (int frame = 0; frame < 60; ++frame) {
+        pong::update(game, Direction::NONE, 1.0f / 60.0f);
+    }
+    expect_ball_at("waiting after miss", game, start.ball_x, start.ball_y);
+    pong::try_serve(game, Direction::NONE, true, 456);
+    assert(game.ball_horizontal_velocity != 0.0f && game.ball_vertical_velocity != 0.0f);
+    assert(game.blue_points == 2 && game.red_points == 2);
+}
+
 } // namespace
 
 int main() {
@@ -286,6 +329,7 @@ int main() {
     test_wall_bounces();
     test_paddle_collisions();
     test_simultaneous_wall_and_paddle_hit();
+    test_scoring_and_reset();
 
     if (failures != 0) {
         return EXIT_FAILURE;

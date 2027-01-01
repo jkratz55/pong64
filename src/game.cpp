@@ -46,6 +46,13 @@ void move_ball_horizontally(Game& game, float left_velocity, float seconds) {
     }
 }
 
+void reset_ball(Game& game) {
+    game.ball_x = ball_start_x;
+    game.ball_y = ball_start_y;
+    game.ball_horizontal_velocity = 0.0f;
+    game.ball_vertical_velocity = 0.0f;
+}
+
 } // namespace
 
 void try_serve(Game& game, Direction direction, bool serve_pressed, std::uint32_t seed) {
@@ -94,7 +101,14 @@ void update(Game& game, Direction direction, float seconds) {
         game.ball_vertical_velocity = -game.ball_vertical_velocity;
     }
 
-    // TODO: Award a point on a miss and reset the ball.
+    // Score only when the ball's trailing edge has left the screen.
+    if (game.ball_x + ball_size <= 0.0f) {
+        ++game.red_points;
+        reset_ball(game);
+    } else if (game.ball_x >= screen_width) {
+        ++game.blue_points;
+        reset_ball(game);
+    }
 }
 
 } // namespace pong

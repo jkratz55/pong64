@@ -18,6 +18,9 @@ constexpr int paddle_height = 36;                ///< Paddle height in pixels.
 constexpr int paddle_inset = 24;                 ///< Horizontal gap to the screen edge in pixels.
 constexpr int ball_size = 8;                     ///< Side length of the square ball in pixels.
 
+constexpr float ball_start_x = (screen_width - ball_size) / 2.0f;  ///< Left edge at center court.
+constexpr float ball_start_y = (screen_height - ball_size) / 2.0f; ///< Top edge at center court.
+
 /// Vertical input whose numeric value gives the sign of the requested Y movement.
 enum class Direction {
     UP = -1,  ///< Move toward the top of the court.
@@ -37,17 +40,19 @@ constexpr Direction direction_from_input(bool up, bool down) {
     return up ? Direction::UP : Direction::DOWN;
 }
 
-/// Paddle positions, ball position, and ball velocity.
+/// Paddle positions, ball position and velocity, and scores for the current game.
 ///
 /// Positions refer to each object's top-left corner. Fractional pixels carry
 /// over between frames so small movements accumulate.
 struct Game {
     float left_y = (screen_height - paddle_height) / 2.0f;  ///< Top of the left paddle.
     float right_y = (screen_height - paddle_height) / 2.0f; ///< Top of the right paddle.
-    float ball_x = (screen_width - ball_size) / 2.0f;       ///< Left edge of the ball.
-    float ball_y = (screen_height - ball_size) / 2.0f;      ///< Top edge of the ball.
+    float ball_x = ball_start_x;                            ///< Left edge of the ball.
+    float ball_y = ball_start_y;                            ///< Top edge of the ball.
     float ball_horizontal_velocity = 0.0f;                  ///< Pixels per second, positive to the right.
     float ball_vertical_velocity = 0.0f;                    ///< Pixels per second, positive downward.
+    int red_points = 0;                                     ///< Right player's score.
+    int blue_points = 0;                                    ///< Left player's score.
 };
 
 /// Launches a stationary ball on the first paddle movement or serve button press.
@@ -59,6 +64,8 @@ void try_serve(Game& game, Direction direction, bool serve_pressed, std::uint32_
 /// Top and bottom walls reverse the ball's vertical velocity. A paddle reverses
 /// its horizontal velocity if the ball overlaps it when crossing its front face.
 /// The ball stops at the contact point on the bouncing axis for this step.
+/// Once the entire ball leaves the screen, the opposite player earns one point
+/// and the ball returns to center, stationary and ready for the next serve.
 ///
 /// @param[in,out] game State to update. The right paddle stays in place.
 /// @param direction Left paddle direction applied for this time step.
