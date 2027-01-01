@@ -135,11 +135,14 @@ void test_diagonal_movement(Direction input, const char* name) {
 void test_zero_elapsed_time() {
     Game game = game_with_ball_velocity(-80.0f, 40.0f);
     game.ball_y = pong::court_top; // Still touching the wall, already moving away.
+    game.left_y = pong::court_top;
+    game.ball_x = pong::paddle_inset + pong::paddle_width;
     const Game start = game;
 
     pong::update(game, Direction::DOWN, 0.0f);
 
     expect_ball_at("zero elapsed time", game, start.ball_x, start.ball_y);
+    assert(game.ball_horizontal_velocity == start.ball_horizontal_velocity);
     assert(game.ball_vertical_velocity == start.ball_vertical_velocity);
 }
 
@@ -201,6 +204,70 @@ void test_wall_bounces() {
     }
 }
 
+void test_paddle_collisions() {
+    struct Case {
+        const char* name;
+        float start_x, start_y;
+        float vx, vy;
+        float expected_x, expected_vx;
+        Direction input = Direction::NONE;
+    };
+
+    // The ball touches the left face at X = 30 and the right face at X = 282.
+    // Both paddles initially span rows 102 through 137. Each step lasts 0.25 s.
+    constexpr Case cases[] = {
+        //                           X    Y    VX   VY   end X   end VX
+        {"left center",             50, 116,  -80,   0,     30,     80},
+        {"right center",           262, 116,   80,   0,    282,    -80, Direction::UP},
+        {"one pixel at top",        34,  95,  -80,   0,     30,     80},
+        {"one pixel at bottom",    278, 137,   80,   0,    282,    -80},
+        {"touching top corner",     34,  94,  -80,   0,     14,    -80},
+        {"touching bottom corner", 278, 138,   80,   0,    298,     80},
+        {"past left paddle",        29, 116,  -80,   0,      9,    -80},
+        {"past right paddle",      283, 116,   80,   0,    303,     80},
+        {"leaving left paddle",     30, 116,   80,   0,     50,     80},
+        {"leaving right paddle",   282, 116,  -80,   0,    262,    -80},
+
+        // These shots cross halfway through the step. Only overlap at that instant counts.
+        {"diagonal hit",            40,  90,  -80, 200,     30,     80},
+        {"diagonal miss",          272,  60,   80, 200,    292,     80},
+        {"moving paddle reaches",   40,  80,  -80,   0,     30,     80, Direction::UP},
+        {"moving paddle too late",  40,  70,  -80,   0,     20,    -80, Direction::UP},
+    };
+
+    for (const Case& test : cases) {
+        Game game = game_with_ball_velocity(test.vx, test.vy);
+        game.ball_x = test.start_x;
+        game.ball_y = test.start_y;
+
+        pong::update(game, test.input, 0.25f);
+
+        expect_ball_at(test.name, game, test.expected_x, test.start_y + test.vy * 0.25f);
+        if (game.ball_horizontal_velocity != test.expected_vx || game.ball_vertical_velocity != test.vy) {
+            std::fprintf(stderr, "FAIL %s: expected velocity (%.1f, %.1f), got (%.1f, %.1f)\n",
+                         test.name, test.expected_vx, test.vy,
+                         game.ball_horizontal_velocity, game.ball_vertical_velocity);
+            ++failures;
+        }
+    }
+}
+
+void test_simultaneous_wall_and_paddle_hit() {
+    Game game = game_with_ball_velocity(-80.0f, -40.0f);
+    game.left_y = pong::court_top;
+    game.ball_x = 50.0f;
+    game.ball_y = pong::court_top + 10.0f;
+
+    // Both axes reach a boundary at the same instant.
+    pong::update(game, Direction::NONE, 0.25f);
+    expect_ball_at("wall and paddle", game, 30.0f, pong::court_top);
+    assert(game.ball_horizontal_velocity == 80.0f);
+    assert(game.ball_vertical_velocity == 40.0f);
+
+    pong::update(game, Direction::NONE, 0.25f);
+    expect_ball_at("leaving both surfaces", game, 50.0f, pong::court_top + 10.0f);
+}
+
 } // namespace
 
 int main() {
@@ -217,6 +284,8 @@ int main() {
     test_zero_elapsed_time();
     test_fractional_movement_accumulates();
     test_wall_bounces();
+    test_paddle_collisions();
+    test_simultaneous_wall_and_paddle_hit();
 
     if (failures != 0) {
         return EXIT_FAILURE;

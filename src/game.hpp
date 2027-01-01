@@ -56,8 +56,9 @@ struct Game {
 void try_serve(Game& game, Direction direction, bool serve_pressed, std::uint32_t seed);
 
 /// Moves the left paddle and ball for one time step.
-/// The ball stops at the top or bottom wall and reverses its vertical velocity.
-/// Any distance traveled past the wall in this step is discarded.
+/// Top and bottom walls reverse the ball's vertical velocity. A paddle reverses
+/// its horizontal velocity if the ball overlaps it when crossing its front face.
+/// The ball stops at the contact point on the bouncing axis for this step.
 ///
 /// @param[in,out] game State to update. The right paddle stays in place.
 /// @param direction Left paddle direction applied for this time step.

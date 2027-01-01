@@ -2,8 +2,8 @@
 
 A C++17 starter for Nintendo 64. Press **A** or move the teal paddle up or
 down to serve. The ball starts at center and travels toward either side at
-a random angle. It bounces off the top and bottom walls and eventually
-leaves the screen. Paddle collisions and scoring are still to come.
+a random angle. Return the ball with the teal paddle. The orange paddle
+stays in the center and can also return the ball.
 
 ## Build and run
 
@@ -14,8 +14,9 @@ make
 ```
 
 Open `pong64.z64` in [ares](https://ares-emu.net/) and map controller 1's D-pad
-and A button. The analog stick also moves the paddle. Reset the game to try
-another serve. After changing the code, run `make` again and reload the ROM.
+and A button. The analog stick also moves the paddle. After a miss, the ball
+leaves the screen. Reset the game to serve again. After changing the code,
+run `make` again and reload the ROM.
 
 The first build downloads the [Reality Development Kit](https://github.com/n64brew/realitydevkit)
 and caches it in a local Docker image named `pong64-sdk`. The Dockerfile pins
@@ -52,8 +53,9 @@ uses the headers under `N64_INST` directly.
 3. [game.cpp](src/game.cpp) updates the positions stored in [game.hpp](src/game.hpp).
    At 150 pixels per second, a tenth of a second moves the paddle 15 pixels.
    Moving up subtracts from Y because the origin is at the top left.
-   The ball's top edge stays between Y = 16 and Y = 216. On contact with
-   either wall, the ball reverses its vertical velocity and keeps its horizontal velocity.
+   A wall reverses the ball's vertical velocity. A paddle reverses its
+   horizontal velocity if the ball and paddle overlap vertically at the
+   instant the ball reaches the paddle's front face.
 4. Back in `main.cpp`, `draw()` sends rectangles to the N64 graphics processor.
    The display shows the completed frame while the next one is drawn.
 
@@ -64,4 +66,6 @@ uses the headers under `N64_INST` directly.
 - Step through `test_wall_bounces()` in [game_test.cpp](tests/game_test.cpp).
   Watch what happens when the ball moves six pixels past the top wall.
   Where would it end up if you reflected those six pixels back into the court?
-- Then try paddle collisions, a second controller, and scoring.
+- In `test_paddle_collisions()`, compare the two moving paddle cases. Set a
+  breakpoint in `move_ball_horizontally()` and inspect `ball_y` and `paddle_y`
+  at contact. Why does the same paddle movement return only one of the shots?

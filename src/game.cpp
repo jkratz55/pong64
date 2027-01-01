@@ -6,6 +6,48 @@
 
 namespace pong {
 
+namespace {
+
+// Use the same court limits at the instant of contact and at the end of the frame.
+float y_after(float y, float velocity, float seconds, int height) {
+    return std::clamp<float>(y + velocity * seconds, court_top, court_bottom - height);
+}
+
+void move_ball_horizontally(Game& game, float left_velocity, float seconds) {
+    // X is the ball's left edge. Its right edge hits the right paddle first.
+    constexpr int left_contact_x = paddle_inset + paddle_width;
+    constexpr int right_contact_x = screen_width - paddle_inset - paddle_width - ball_size;
+
+    const float start_x = game.ball_x;
+    const float vx = game.ball_horizontal_velocity;
+    game.ball_x += vx * seconds;
+
+    // A paddle can't catch a ball that has already passed its front face.
+    const bool crossed_left =
+        vx < 0.0f && start_x >= left_contact_x && game.ball_x <= left_contact_x;
+    const bool crossed_right =
+        vx > 0.0f && start_x <= right_contact_x && game.ball_x >= right_contact_x;
+    if (!crossed_left && !crossed_right) {
+        return;
+    }
+
+    // Check both objects at the same instant, even if they move past each other this frame.
+    const float contact_x = crossed_left ? left_contact_x : right_contact_x;
+    const float contact_time = (contact_x - start_x) / vx;
+    const float ball_y = y_after(game.ball_y, game.ball_vertical_velocity, contact_time, ball_size);
+    const float paddle_y = crossed_left
+        ? y_after(game.left_y, left_velocity, contact_time, paddle_height)
+        : game.right_y;
+
+    // Touching just the corner is a miss.
+    if (ball_y + ball_size > paddle_y && ball_y < paddle_y + paddle_height) {
+        game.ball_x = contact_x;
+        game.ball_horizontal_velocity = -vx;
+    }
+}
+
+} // namespace
+
 void try_serve(Game& game, Direction direction, bool serve_pressed, std::uint32_t seed) {
     if (direction == Direction::NONE && !serve_pressed) {
         return;
@@ -31,29 +73,27 @@ void try_serve(Game& game, Direction direction, bool serve_pressed, std::uint32_
 }
 
 void update(Game& game, Direction direction, float seconds) {
+    if (seconds == 0.0f) {
+        return;
+    }
+
     constexpr float paddle_speed = 150.0f; // pixels per second
+    const float left_velocity = static_cast<int>(direction) * paddle_speed;
 
-    game.left_y += static_cast<int>(direction) * paddle_speed * seconds;
-
-    // The paddle's bottom edge must stay inside the court too.
-    game.left_y = std::clamp<float>(game.left_y, court_top, court_bottom - paddle_height);
-
-    // Move the ball using its velocity at the start of the frame.
-    game.ball_x += game.ball_horizontal_velocity * seconds;
-    game.ball_y += game.ball_vertical_velocity * seconds;
+    // Resolve paddle hits while both Y positions still describe the start of the frame.
+    move_ball_horizontally(game, left_velocity, seconds);
+    game.left_y = y_after(game.left_y, left_velocity, seconds, paddle_height);
+    game.ball_y = y_after(game.ball_y, game.ball_vertical_velocity, seconds, ball_size);
 
     // ball_y is the top of the ball. Only bounce when moving into a wall.
     constexpr int max_ball_y = court_bottom - ball_size;
     const bool hit_top = game.ball_y <= court_top && game.ball_vertical_velocity < 0.0f;
     const bool hit_bottom = game.ball_y >= max_ball_y && game.ball_vertical_velocity > 0.0f;
 
-    // Stop at the wall this frame. Move away from it on the next frame.
-    game.ball_y = std::clamp<float>(game.ball_y, court_top, max_ball_y);
     if (hit_top || hit_bottom) {
         game.ball_vertical_velocity = -game.ball_vertical_velocity;
     }
 
-    // TODO: Bounce off the paddles.
     // TODO: Award a point on a miss and reset the ball.
 }
 
