@@ -4,14 +4,13 @@
 
 namespace {
 
-pong::Input read_input() {
+pong::Direction read_input() {
     joypad_poll();
     const auto pad = joypad_get_inputs(JOYPAD_PORT_1);
     constexpr int dead_zone = 20;
-    return {
-        pad.btn.d_up || pad.stick_y > dead_zone,
-        pad.btn.d_down || pad.stick_y < -dead_zone
-    };
+    const bool up = pad.btn.d_up || pad.stick_y > dead_zone;
+    const bool down = pad.btn.d_down || pad.stick_y < -dead_zone;
+    return pong::direction_from_input(up, down);
 }
 
 // The N64's drawing command takes two corners instead of a width and height.

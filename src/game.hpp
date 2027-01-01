@@ -12,10 +12,19 @@ constexpr int paddle_height = 36;
 constexpr int paddle_inset = 24;
 constexpr int ball_size = 8;
 
-struct Input {
-    bool up = false;
-    bool down = false;
+// Screen Y increases downward, so these values give the sign of the movement.
+enum class Direction {
+    UP = -1,
+    NONE = 0,
+    DOWN = 1
 };
+
+constexpr Direction direction_from_input(bool up, bool down) {
+    if (up == down) {
+        return Direction::NONE; // Neither direction or both at once.
+    }
+    return up ? Direction::UP : Direction::DOWN;
+}
 
 // Store the top-left corner of each object, including fractional pixels.
 struct Game {
@@ -25,6 +34,6 @@ struct Game {
     float ball_y = (screen_height - ball_size) / 2.0f;
 };
 
-void update(Game& game, Input input, float seconds);
+void update(Game& game, Direction direction, float seconds);
 
 } // namespace pong
