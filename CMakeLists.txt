@@ -18,7 +18,7 @@ add_executable(game_test tests/game_test.cpp src/game.cpp src/game.hpp)
 target_include_directories(game_test PRIVATE src)
 target_compile_options(game_test PRIVATE -Wall -Wextra -UNDEBUG)
 enable_testing()
-add_test(NAME paddle COMMAND game_test)
+add_test(NAME game COMMAND game_test)
 
 # The SDK's Makefile remains responsible for producing the real ROM.
 find_program(HOST_MAKE NAMES make REQUIRED)

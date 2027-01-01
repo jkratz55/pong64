@@ -1,7 +1,8 @@
 # Pong64
 
 A C++17 starter for Nintendo 64. Move the teal paddle with controller 1's
-D-pad or stick. The ball and orange paddle start still so you can add the rules.
+D-pad or stick. The ball bounces off the top and bottom walls, then leaves
+the screen on the right. Paddle collisions and scoring are still to come.
 
 ## Build and run
 
@@ -45,6 +46,8 @@ uses the headers under `N64_INST` directly.
 2. [game.cpp](src/game.cpp) updates the positions stored in [game.hpp](src/game.hpp).
    At 150 pixels per second, a tenth of a second moves the paddle 15 pixels.
    Moving up subtracts from Y because the origin is at the top left.
+   The ball's top edge stays between Y = 16 and Y = 216. On contact with
+   either wall, the ball reverses its vertical velocity and keeps moving right.
 3. Back in `main.cpp`, `draw()` sends rectangles to the N64 graphics processor.
    The display shows the completed frame while the next one is drawn.
 
@@ -52,9 +55,7 @@ uses the headers under `N64_INST` directly.
 
 - Change `paddle_speed` in [game.cpp](src/game.cpp). Predict how far the paddle
   will move in half a second, then check your prediction in [game_test.cpp](tests/game_test.cpp).
-- Give the ball a horizontal velocity of 80 pixels per second. Write a test
-  that expects it to move 20 pixels in 0.25 seconds. Run the test before and
-  after implementing the movement in `update()`.
-- Add vertical motion and wall bounces. Remember that `ball_y` is the top
-  of the ball. Which coordinate should you check against `court_bottom`?
+- Step through `test_wall_bounces()` in [game_test.cpp](tests/game_test.cpp).
+  Watch what happens when the ball moves six pixels past the top wall.
+  Where would it end up if you reflected those six pixels back into the court?
 - Then try paddle collisions, a second controller, and scoring.

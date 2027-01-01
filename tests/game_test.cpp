@@ -1,21 +1,26 @@
 #include "game.hpp"
 
 #include <cassert>
+#include <cmath>
 #include <cstdio>
+#include <cstdlib>
 
-int main() {
-    using pong::Direction;
+namespace {
 
-    static_assert(static_cast<int>(Direction::UP) == -1);
-    static_assert(static_cast<int>(Direction::NONE) == 0);
-    static_assert(static_cast<int>(Direction::DOWN) == 1);
+using pong::Direction;
+using pong::Game;
 
-    static_assert(pong::direction_from_input(false, false) == Direction::NONE);
-    static_assert(pong::direction_from_input(true, false) == Direction::UP);
-    static_assert(pong::direction_from_input(false, true) == Direction::DOWN);
-    static_assert(pong::direction_from_input(true, true) == Direction::NONE);
+static_assert(static_cast<int>(Direction::UP) == -1);
+static_assert(static_cast<int>(Direction::NONE) == 0);
+static_assert(static_cast<int>(Direction::DOWN) == 1);
 
-    pong::Game game;
+static_assert(pong::direction_from_input(false, false) == Direction::NONE);
+static_assert(pong::direction_from_input(true, false) == Direction::UP);
+static_assert(pong::direction_from_input(false, true) == Direction::DOWN);
+static_assert(pong::direction_from_input(true, true) == Direction::NONE);
+
+void test_paddle_movement() {
+    Game game;
     const float start = game.left_y;
 
     pong::update(game, Direction::NONE, 0.25f);
@@ -31,6 +36,137 @@ int main() {
     assert(game.left_y == pong::court_top);
     pong::update(game, Direction::DOWN, 2.0f);
     assert(game.left_y + pong::paddle_height == pong::court_bottom);
+}
 
-    std::puts("Paddle tests passed.");
+Game game_with_ball_velocity(float vx, float vy) {
+    Game game;
+    game.ball_horizontal_velocity = vx;
+    game.ball_vertical_velocity = vy;
+    return game;
+}
+
+// Report all ball movement failures in one run.
+int failures = 0;
+
+void expect_ball_at(const char* name, const Game& game, float expected_x, float expected_y) {
+    constexpr float tolerance = 0.001f; // Pixels of floating-point rounding error.
+    if (std::fabs(game.ball_x - expected_x) <= tolerance &&
+        std::fabs(game.ball_y - expected_y) <= tolerance) {
+        return;
+    }
+
+    std::fprintf(stderr, "FAIL %s: expected (%.4f, %.4f), got (%.4f, %.4f)\n",
+                 name, expected_x, expected_y, game.ball_x, game.ball_y);
+    ++failures;
+}
+
+void test_horizontal_movement() {
+    const Game start;
+    Game right = game_with_ball_velocity(80.0f, 0.0f);
+    Game left = game_with_ball_velocity(-80.0f, 0.0f);
+
+    pong::update(right, Direction::NONE, 0.25f);
+    pong::update(left, Direction::NONE, 0.25f);
+
+    expect_ball_at("moving right", right, start.ball_x + 20.0f, start.ball_y);
+    expect_ball_at("moving left", left, start.ball_x - 20.0f, start.ball_y);
+}
+
+void test_diagonal_movement(Direction input, const char* name) {
+    Game game = game_with_ball_velocity(80.0f, -40.0f);
+    const Game start = game;
+
+    pong::update(game, input, 0.25f);
+
+    expect_ball_at(name, game, start.ball_x + 20.0f, start.ball_y - 10.0f);
+}
+
+void test_zero_elapsed_time() {
+    Game game = game_with_ball_velocity(-80.0f, 40.0f);
+    game.ball_y = pong::court_top; // Still touching the wall, already moving away.
+    const Game start = game;
+
+    pong::update(game, Direction::DOWN, 0.0f);
+
+    expect_ball_at("zero elapsed time", game, start.ball_x, start.ball_y);
+    assert(game.ball_vertical_velocity == start.ball_vertical_velocity);
+}
+
+void test_fractional_movement_accumulates() {
+    const Game start = game_with_ball_velocity(2.0f, 1.0f);
+    Game one_step = start;
+    Game four_steps = start;
+
+    pong::update(one_step, Direction::NONE, 1.0f);
+    for (int i = 0; i < 4; ++i) {
+        pong::update(four_steps, Direction::NONE, 0.25f);
+    }
+
+    // Both runs should reach the same position, even with subpixel steps.
+    const float expected_x = start.ball_x + 2.0f;
+    const float expected_y = start.ball_y + 1.0f;
+    expect_ball_at("one 1 s step", one_step, expected_x, expected_y);
+    expect_ball_at("four 0.25 s steps", four_steps, expected_x, expected_y);
+}
+
+void test_wall_bounces() {
+    constexpr float top = pong::court_top;
+    constexpr float bottom = pong::court_bottom - pong::ball_size;
+
+    struct Case {
+        const char* name;
+        float start_y;
+        float start_vy;
+        float expected_y;
+        float expected_vy;
+    };
+
+    // At 40 pixels per second, each quarter-second step travels 10 pixels.
+    constexpr Case cases[] = {
+        {"approaching top",     top + 11,    -40, top + 1,     -40},
+        {"touching top",        top + 10,    -40, top,          40},
+        {"overshooting top",    top + 4,     -40, top,          40},
+        {"leaving top",         top,          40, top + 10,     40},
+        {"approaching bottom",  bottom - 11,  40, bottom - 1,   40},
+        {"touching bottom",     bottom - 10,  40, bottom,      -40},
+        {"overshooting bottom", bottom - 4,   40, bottom,      -40},
+        {"leaving bottom",      bottom,      -40, bottom - 10, -40},
+    };
+
+    for (const Case& test : cases) {
+        Game game = game_with_ball_velocity(80.0f, test.start_vy);
+        game.ball_y = test.start_y;
+        const float start_x = game.ball_x;
+
+        pong::update(game, Direction::NONE, 0.25f);
+
+        expect_ball_at(test.name, game, start_x + 20.0f, test.expected_y);
+        if (game.ball_horizontal_velocity != 80.0f || game.ball_vertical_velocity != test.expected_vy) {
+            std::fprintf(stderr, "FAIL %s: expected velocity (80, %.1f), got (%.1f, %.1f)\n",
+                         test.name, test.expected_vy,
+                         game.ball_horizontal_velocity, game.ball_vertical_velocity);
+            ++failures;
+        }
+    }
+}
+
+} // namespace
+
+int main() {
+    test_paddle_movement();
+    test_horizontal_movement();
+
+    // The ball should follow the same path for every paddle input.
+    test_diagonal_movement(Direction::NONE, "diagonal with stationary paddle");
+    test_diagonal_movement(Direction::UP, "diagonal with paddle moving up");
+    test_diagonal_movement(Direction::DOWN, "diagonal with paddle moving down");
+
+    test_zero_elapsed_time();
+    test_fractional_movement_accumulates();
+    test_wall_bounces();
+
+    if (failures != 0) {
+        return EXIT_FAILURE;
+    }
+    std::puts("Game tests passed.");
 }

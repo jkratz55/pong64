@@ -1,9 +1,16 @@
+/// @file
+/// @brief N64 controller polling, rendering, and frame timing.
+
 #include "game.hpp"
 
 #include <rdk.h>
 
 namespace {
 
+/// Polls controller 1 and combines its D-pad and analog stick input.
+///
+/// @return The left paddle direction. Stick values from -20 through 20
+///         are neutral, and opposing inputs cancel each other.
 pong::Direction read_input() {
     joypad_poll();
     const auto pad = joypad_get_inputs(JOYPAD_PORT_1);
@@ -13,32 +20,52 @@ pong::Direction read_input() {
     return pong::direction_from_input(up, down);
 }
 
-// The N64's drawing command takes two corners instead of a width and height.
+/// Fills a rectangle using the current RDP fill color.
+///
+/// @param x Left edge in screen pixels.
+/// @param y Top edge in screen pixels.
+/// @param width Horizontal extent in pixels.
+/// @param height Vertical extent in pixels.
 void box(int x, int y, int width, int height) {
+    // RDPQ uses top-left and exclusive bottom-right coordinates.
     rdpq_fill_rectangle(x, y, x + width, y + height);
 }
 
+/// Clears the attached framebuffer and draws the court, paddles, and ball.
+///
+/// @param game Current positions, truncated to whole pixels when drawn.
+/// @pre The caller has attached a framebuffer with rdpq_attach().
 void draw(const pong::Game& game) {
     using namespace pong;
 
+    // Clear the frame
     rdpq_clear(RGBA32(8, 16, 40, 255));
     rdpq_set_mode_fill(RGBA32(48, 72, 104, 255));
+
+    // Draw the court
     box(16, court_top - 2, screen_width - 32, 2);
     box(16, court_bottom, screen_width - 32, 2);
     for (int y = court_top + 4; y < court_bottom; y += 16) {
         box(screen_width / 2 - 1, y, 2, 8);
     }
 
+    // Draw the left paddle
     rdpq_set_fill_color(RGBA32(64, 240, 208, 255));
     box(paddle_inset, game.left_y, paddle_width, paddle_height);
+
+    // Draw the right paddle
     rdpq_set_fill_color(RGBA32(255, 120, 72, 255));
     box(screen_width - paddle_inset - paddle_width, game.right_y, paddle_width, paddle_height);
+
+    // Draw the ball
     rdpq_set_fill_color(RGBA32(255, 248, 208, 255));
     box(game.ball_x, game.ball_y, ball_size, ball_size);
 }
 
 } // namespace
 
+/// Initializes the N64 display, graphics queue, and controllers, then runs
+/// one game update per frame until the console is reset or powered off.
 int main() {
     display_init(RESOLUTION_320x240, DEPTH_16_BPP, 2, GAMMA_NONE, FILTERS_RESAMPLE);
     rdpq_init();
@@ -53,8 +80,10 @@ int main() {
         const float seconds = static_cast<float>(now - previous) / TICKS_PER_SECOND;
         previous = now;
 
+        // Update game state
         pong::update(game, read_input(), seconds);
 
+        // Render the state to screen
         rdpq_attach(frame, nullptr);
         draw(game);
         rdpq_detach_show();
