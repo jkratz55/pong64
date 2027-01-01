@@ -84,7 +84,7 @@ void update(Game& game, Direction direction, float seconds) {
         return;
     }
 
-    constexpr float paddle_speed = 150.0f; // pixels per second
+    constexpr float paddle_speed = 200.0f; // pixels per second
     const float left_velocity = static_cast<int>(direction) * paddle_speed;
 
     // Resolve paddle hits while both Y positions still describe the start of the frame.
